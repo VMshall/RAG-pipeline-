@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # src/pipeline/rag_pipeline.py  (v3 — hybrid + agent fallback fully wired)
 #
 # WHY three things were missing and why they matter:
@@ -25,6 +26,9 @@
 #     agent_confidence_threshold.  Below the threshold + use_agent_fallback
 #     → we call CodeAgent.run(), which uses tool calls to dig deeper.
 #   • The agent result is wrapped in RAGResponse so all callers stay uniform.
+=======
+# src/pipeline/rag_pipeline.py  (v2)
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 from __future__ import annotations
 
 import time
@@ -39,46 +43,73 @@ from src.generation.generator import CodeGenerator
 from src.observability.tracer import QueryTrace, RetrievedChunkTrace, Tracer
 from src.query.rewriter import QueryRewriter
 from src.query.self_query import SelfQueryExtractor
+<<<<<<< HEAD
 from src.retrieval.bm25_store import BM25Store
 from src.retrieval.hyde import HyDERetriever
 from src.retrieval.hybrid_retriever import HybridRetriever
+=======
+from src.retrieval.hyde import HyDERetriever
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 from src.retrieval.reranker import CrossEncoderReranker
 from src.retrieval.retriever import CodeRetriever, RetrievedChunk
 from src.vectorstore.chroma_store import ChromaVectorStore
 
+<<<<<<< HEAD
 # When top_chunk_score falls below this value and use_agent_fallback=True,
 # the pipeline defers to CodeAgent instead of generating from weak context.
 # 0.35 means "less than 35% cosine similarity" — reliably indicates the
 # vector index doesn't contain a good answer to this specific question.
 _DEFAULT_CONFIDENCE_THRESHOLD = 0.35
 
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
 @dataclass
 class RAGResponse:
     """
+<<<<<<< HEAD
     Uniform response object for both standard pipeline and agent fallback.
 
     WHY: All callers (API routers, CLI, tests) receive the same shape
     regardless of which internal path produced the answer.
+=======
+    Complete answer to a user query with full telemetry.
+
+    WHY: Bundling the trace with the response lets the API expose
+    trace_id for feedback correlation without a second lookup.
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
     """
     answer: str
     sources: list[RetrievedChunk]
     query: str
     trace: QueryTrace
+<<<<<<< HEAD
     via_agent: bool = False  # True when agent fallback was invoked
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
     @property
     def source_files(self) -> list[str]:
         seen: set[str] = set()
+<<<<<<< HEAD
         return [
             chunk.file_path
             for chunk in self.sources
             if not (chunk.file_path in seen or seen.add(chunk.file_path))  # type: ignore[func-returns-value]
         ]
+=======
+        files: list[str] = []
+        for chunk in self.sources:
+            if chunk.file_path not in seen:
+                seen.add(chunk.file_path)
+                files.append(chunk.file_path)
+        return files
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
 
 class RAGPipeline:
     """
+<<<<<<< HEAD
     Full RAG pipeline — query rewriting, self-querying, hybrid search,
     HyDE, cross-encoder reranking, RBAC, agent fallback, observability.
 
@@ -91,18 +122,35 @@ class RAGPipeline:
         tracer:        JSONL trace writer.  Defaults to logs/traces.jsonl.
         reranker:      Optional pre-built CrossEncoderReranker.  Lazy-loaded
                        on first use if not provided.
+=======
+    Full RAG pipeline v2 — integrating query rewriting, self-querying,
+    HyDE, cross-encoder reranking, RBAC filtering, and observability.
+
+    WHY: A single class that wires all enhancements together while
+    keeping each enhancement individually togglable per-request.
+    This enables A/B testing and latency tradeoffs.
+
+    HOW: Advanced components are initialised lazily (on first use)
+    so startup is fast even when all features are enabled.
+    Feature failures are caught and logged — the pipeline always
+    returns an answer, even if some enhancement failed.
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
     """
 
     def __init__(
         self,
         settings: Settings,
         vector_store: ChromaVectorStore,
+<<<<<<< HEAD
         bm25_store: Optional[BM25Store] = None,
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         tracer: Optional[Tracer] = None,
         reranker: Optional[CrossEncoderReranker] = None,
     ) -> None:
         self.settings = settings
         self.vector_store = vector_store
+<<<<<<< HEAD
         self.bm25_store = bm25_store
         self.tracer = tracer or Tracer()
 
@@ -111,11 +159,23 @@ class RAGPipeline:
         self.generator = CodeGenerator(settings)
 
         # Advanced — lazy-loaded on first use to keep startup fast
+=======
+        self.tracer = tracer or Tracer()
+
+        # Core components — always ready
+        self.retriever = CodeRetriever(vector_store, top_k=settings.top_k)
+        self.generator = CodeGenerator(settings)
+
+        # Advanced components — lazy-loaded on first use
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         self._rewriter: Optional[QueryRewriter] = None
         self._self_query: Optional[SelfQueryExtractor] = None
         self._hyde: Optional[HyDERetriever] = None
         self._reranker: Optional[CrossEncoderReranker] = reranker
+<<<<<<< HEAD
         self._hybrid: Optional[HybridRetriever] = None
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
@@ -139,6 +199,7 @@ class RAGPipeline:
             self._reranker = CrossEncoderReranker()
         return self._reranker
 
+<<<<<<< HEAD
     def _get_hybrid(self) -> Optional[HybridRetriever]:
         """
         Return HybridRetriever if bm25_store is available, else None.
@@ -249,11 +310,14 @@ class RAGPipeline:
         logger.info(f"BM25 rebuilt: {len(ids)} documents.")
         return len(ids)
 
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
     # ── Public API ────────────────────────────────────────────────────────────
 
     def query(
         self,
         question: str,
+<<<<<<< HEAD
         # --- Retrieval mode flags ---
         language_filter: Optional[str] = None,
         use_mmr: bool = True,
@@ -279,15 +343,35 @@ class RAGPipeline:
                            The agent issues multiple tool calls to dig deeper.
           use_reranking + use_hybrid = recommended production combo:
                            hybrid gives diverse candidates, reranker narrows to best.
+=======
+        language_filter: Optional[str] = None,
+        use_mmr: bool = True,
+        use_query_rewriting: bool = False,  # +~500ms, improves vague queries
+        use_self_querying: bool = True,      # +~300ms, auto metadata filters
+        use_hyde: bool = False,             # +~800ms, major recall improvement
+        use_reranking: bool = False,        # +~1000ms, major precision improvement
+        user: Optional[UserContext] = None,
+    ) -> RAGResponse:
+        """
+        Answer *question* using the full v2 RAG pipeline.
+
+        WHAT: Orchestrates query processing → retrieval → reranking → RBAC → generation.
+        HOW:  Each phase is timed independently for observability.
+              Failures in optional phases are caught and logged — never bubble up.
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         """
         start = time.perf_counter()
         trace = QueryTrace(
             query=question,
             model=self.settings.llm_model,
             user_id=user.user_id if user else None,
+<<<<<<< HEAD
             retrieval_mode=(
                 "hybrid" if use_hybrid else "hyde" if use_hyde else "standard"
             ),
+=======
+            retrieval_mode="hyde" if use_hyde else "standard",
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
             hyde_used=use_hyde,
             reranker_used=use_reranking,
         )
@@ -307,19 +391,28 @@ class RAGPipeline:
                     "directory": filters.directory,
                 }
             except Exception as exc:
+<<<<<<< HEAD
                 logger.warning(f"Self-querying skipped: {exc}")
+=======
+                logger.warning(f"Self-querying failed (non-critical): {exc}")
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
         if use_query_rewriting:
             try:
                 queries = self._get_rewriter().rewrite(question)
                 trace.rewritten_queries = queries
             except Exception as exc:
+<<<<<<< HEAD
                 logger.warning(f"Query rewriting skipped: {exc}")
+=======
+                logger.warning(f"Query rewriting failed (non-critical): {exc}")
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
         trace.latency_ms["query_processing"] = round((time.perf_counter() - t) * 1000, 1)
 
         # ── Phase 2: Retrieval ─────────────────────────────────────────────────
         t = time.perf_counter()
+<<<<<<< HEAD
         all_chunks = self._retrieve(
             queries=queries,
             effective_filter=effective_filter,
@@ -327,6 +420,30 @@ class RAGPipeline:
             use_hyde=use_hyde,
             use_hybrid=use_hybrid,
         )
+=======
+        all_chunks: list[RetrievedChunk] = []
+
+        if use_hyde:
+            try:
+                all_chunks = self._get_hyde().retrieve(
+                    question, language_filter=effective_filter
+                )
+            except Exception as exc:
+                logger.warning(f"HyDE failed, falling back: {exc}")
+                use_hyde = False
+
+        if not use_hyde:
+            seen: set[str] = set()
+            for q in queries:
+                for chunk in self.retriever.retrieve(
+                    query=q, language_filter=effective_filter, use_mmr=use_mmr
+                ):
+                    key = f"{chunk.file_path}:{chunk.chunk_index}"
+                    if key not in seen:
+                        seen.add(key)
+                        all_chunks.append(chunk)
+
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         trace.latency_ms["retrieval"] = round((time.perf_counter() - t) * 1000, 1)
 
         # ── Phase 3: Reranking ─────────────────────────────────────────────────
@@ -337,12 +454,17 @@ class RAGPipeline:
                     query=question, chunks=all_chunks, top_k=self.settings.top_k
                 )
             except Exception as exc:
+<<<<<<< HEAD
                 logger.warning(f"Reranking skipped: {exc}")
+=======
+                logger.warning(f"Reranking failed (non-critical): {exc}")
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
                 all_chunks = all_chunks[: self.settings.top_k]
             trace.latency_ms["reranking"] = round((time.perf_counter() - t) * 1000, 1)
         else:
             all_chunks = all_chunks[: self.settings.top_k]
 
+<<<<<<< HEAD
         # ── Phase 4: RBAC filtering ────────────────────────────────────────────
         all_chunks = RBACFilter.filter(all_chunks, effective_user)
 
@@ -377,6 +499,20 @@ class RAGPipeline:
         trace.total_latency_ms = round((time.perf_counter() - start) * 1000, 1)
         trace.answer_length_chars = len(answer)
         trace.top_chunk_score = top_score
+=======
+        # ── Phase 4: RBAC ──────────────────────────────────────────────────────
+        all_chunks = RBACFilter.filter(all_chunks, effective_user)
+
+        # ── Phase 5: Generation ────────────────────────────────────────────────
+        t = time.perf_counter()
+        answer = self.generator.generate(question, all_chunks)
+        trace.latency_ms["generation"] = round((time.perf_counter() - t) * 1000, 1)
+
+        # ── Finalise + log trace ───────────────────────────────────────────────
+        trace.total_latency_ms = round((time.perf_counter() - start) * 1000, 1)
+        trace.answer_length_chars = len(answer)
+        trace.top_chunk_score = all_chunks[0].relevance_score if all_chunks else 0.0
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         trace.retrieved_chunks = [
             RetrievedChunkTrace(
                 file_path=c.file_path,
@@ -389,6 +525,7 @@ class RAGPipeline:
         ]
         self.tracer.log(trace)
         logger.info(
+<<<<<<< HEAD
             f"RAG v3 {'(agent)' if via_agent else ''} "
             f"{trace.total_latency_ms}ms | phases: {trace.latency_ms}"
         )
@@ -396,17 +533,27 @@ class RAGPipeline:
             answer=answer, sources=all_chunks,
             query=question, trace=trace, via_agent=via_agent,
         )
+=======
+            f"RAG v2 complete in {trace.total_latency_ms}ms | "
+            f"phases: {trace.latency_ms}"
+        )
+        return RAGResponse(answer=answer, sources=all_chunks, query=question, trace=trace)
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
 
     def query_stream(
         self,
         question: str,
         language_filter: Optional[str] = None,
         use_mmr: bool = True,
+<<<<<<< HEAD
         use_hybrid: bool = False,
+=======
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         use_hyde: bool = False,
         user: Optional[UserContext] = None,
     ) -> tuple[Iterator[str], list[RetrievedChunk]]:
         """
+<<<<<<< HEAD
         Streaming variant — returns (token_iterator, sources) before generation starts.
 
         WHY: The SSE endpoint sends a 'sources' event immediately so the UI can
@@ -422,5 +569,19 @@ class RAGPipeline:
             use_hyde=use_hyde,
             use_hybrid=use_hybrid,
         )
+=======
+        Streaming variant — returns (token_iterator, sources) immediately.
+        Sources are available before consuming the stream (for SSE sources event).
+        """
+        effective_user = user or UserContext.admin()
+        if use_hyde:
+            try:
+                chunks = self._get_hyde().retrieve(question, language_filter=language_filter)
+            except Exception:
+                chunks = self.retriever.retrieve(question, language_filter=language_filter, use_mmr=use_mmr)
+        else:
+            chunks = self.retriever.retrieve(question, language_filter=language_filter, use_mmr=use_mmr)
+
+>>>>>>> a49a1c8c27aafdc06291eb03dca9b13dbb12802b
         chunks = RBACFilter.filter(chunks[: self.settings.top_k], effective_user)
         return self.generator.generate_stream(question, chunks), chunks
